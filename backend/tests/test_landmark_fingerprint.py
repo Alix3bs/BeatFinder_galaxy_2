@@ -41,6 +41,17 @@ class LandmarkFingerprintTests(unittest.TestCase):
         self.assertLessEqual(abs(match.offset_frames - expected_frame), 3)
         self.assertGreater(match.votes, 0)
 
+    def test_volume_change_preserves_fingerprint(self) -> None:
+        signal = musical_signal()
+        reference = fingerprint_samples(signal)
+        quiet = fingerprint_samples(signal * 0.125)
+        self.assertEqual(reference, quiet)
+
+    def test_nonfinite_audio_is_rejected(self) -> None:
+        signal = musical_signal()
+        signal[100] = np.nan
+        self.assertEqual(fingerprint_samples(signal), [])
+
     def test_unrelated_silence_gives_no_match(self) -> None:
         match = match_landmarks(fingerprint_samples(musical_signal()), [])
         self.assertEqual(match.votes, 0)
