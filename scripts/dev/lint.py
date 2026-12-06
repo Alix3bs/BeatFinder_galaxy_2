@@ -49,7 +49,23 @@ def main() -> int:
     node_executable = resolve_node_executable()
 
     run([python_executable, "-m", "compileall", "backend", "models", "scripts"], cwd=repo_root)
-    run([node_executable, "--experimental-strip-types", "--check", "backend/api/server.ts"], cwd=repo_root)
+    # Node's file-based --check can parse TypeScript as plain JavaScript.
+    # Strip types explicitly, then syntax-check the resulting ES module.
+    run(
+        [
+            node_executable,
+            "--input-type=module",
+            "-e",
+            "import { readFileSync } from 'node:fs'; "
+            "import { stripTypeScriptTypes } from 'node:module'; "
+            "import { spawnSync } from 'node:child_process'; "
+            "const source = stripTypeScriptTypes(readFileSync('backend/api/server.ts', 'utf8')); "
+            "const result = spawnSync(process.execPath, ['--input-type=module', '--check'], "
+            "{ input: source, stdio: ['pipe', 'inherit', 'inherit'] }); "
+            "if (result.error) throw result.error; process.exit(result.status ?? 1);",
+        ],
+        cwd=repo_root,
+    )
     run(
         [node_executable, "--experimental-strip-types", "--test", "backend/api/request_parsers.test.ts"],
         cwd=repo_root,
