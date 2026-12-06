@@ -47,8 +47,9 @@ def fingerprint_samples(samples: np.ndarray, sample_rate: int = SAMPLE_RATE) -> 
     if sample_rate != SAMPLE_RATE:
         raise ValueError(f"Expected {SAMPLE_RATE} Hz mono audio")
     samples = np.asarray(samples, dtype=np.float32).reshape(-1)
-    if samples.size < FFT_SIZE or not np.any(np.abs(samples) > 1e-6):
+    if samples.size < FFT_SIZE or not np.all(np.isfinite(samples)) or not np.any(np.abs(samples) > 1e-6):
         return []
+    samples = samples / np.max(np.abs(samples))
     starts = range(0, samples.size - FFT_SIZE + 1, HOP_SIZE)
     frames = np.stack([samples[i:i + FFT_SIZE] for i in starts])
     spectrogram = np.log1p(np.abs(np.fft.rfft(frames * np.hanning(FFT_SIZE), axis=1)))
@@ -68,7 +69,8 @@ def fingerprint_samples(samples: np.ndarray, sample_rate: int = SAMPLE_RATE) -> 
     landmarks: list[Landmark] = []
     for i, (start_frame, start_bin) in enumerate(peaks):
         paired = 0
-        for end_frame, end_bin in peaks[i + 1:]:
+        for j in range(i + 1, len(peaks)):
+            end_frame, end_bin = peaks[j]
             delta = end_frame - start_frame
             if delta > MAX_PAIR_DELTA_FRAMES:
                 break
@@ -94,7 +96,7 @@ def match_landmarks(query: list[Landmark], reference: list[Landmark]) -> Landmar
     offsets: Counter[int] = Counter()
     supported: dict[int, set[str]] = defaultdict(set)
     for item in query:
-        for reference_frame in lookup.get(item.hash, [])[:100]:
+        for reference_frame in lookup.get(item.hash, []):
             offset = reference_frame - item.frame
             offsets[offset] += 1
             supported[offset].add(item.hash)
