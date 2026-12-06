@@ -25,4 +25,21 @@ The experimental `models/audio/landmark_fingerprint.py` implements spectral land
 - Gate any experimental capability behind a feature flag until regression tests pass.
 
 ## Status
-Initial proof-of-concept module and regression tests committed on this isolated branch. CI execution, staging deployment, Jev adapter, live model inference, and real-catalog validation remain outstanding.
+Initial proof-of-concept module and regression tests committed on this isolated branch. The optional instrument-family adapter is available for local experiments. CI on the experimental branch, staging deployment and held-out catalog validation remain outstanding.
+
+## Try instrument-family evidence locally
+
+Run the experiment from the repository root on a local clip you have permission to analyze. The adapter starts one CPU inference worker per invocation. Without `--enable-jev`, it returns `{"instrument": null}` and starts no worker. With the flag, it returns the selected family and probabilities over the 11 fixed [instrument candidates](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/4e36693ca22d642b117d4270db0e8a08ff11dae3/examples/tasks/instrument/demo.json). The landmark matcher supplies timing and track evidence independently.
+
+Keep the Jev CLI in a separate environment. BeatFinder requires NumPy 2 or later, and the tested Jev runtime pins NumPy 1.26.4. The example uses Python 3.12 and requires FFmpeg on `PATH`. Review the original Tiny weights’ noncommercial terms before using this research setup. [SDK release](https://github.com/QwenAudio/Qwen-Audio-Jev/releases/tag/sdk-v0.1.0) · [Checkpoint license](https://huggingface.co/FunAudioLLM/Qwen-Audio-3.1-Jev-Tiny/blob/63057b786f90c0faf5a98ffaa285e05c9bb76a5d/LICENSE)
+
+```bash
+python3.12 -m venv .venv-jev
+.venv-jev/bin/python -m pip install torch==2.10.0 torchaudio==2.10.0 \
+  'qwen-audio-jev[hf] @ https://github.com/QwenAudio/Qwen-Audio-Jev/releases/download/sdk-v0.1.0/qwen_audio_jev-0.1.0-py3-none-any.whl#sha256=014557e01f2a8792cfe9c2310ecff6e02e27a4badbd31fb28800eb316ab081be'
+checkpoint=$(.venv-jev/bin/python -c 'from huggingface_hub import snapshot_download; print(snapshot_download("FunAudioLLM/Qwen-Audio-3.1-Jev-Tiny", revision="63057b786f90c0faf5a98ffaa285e05c9bb76a5d"))')
+python -m models.audio.jev_evidence clip.wav --enable-jev \
+  --checkpoint "$checkpoint" --jev-cli .venv-jev/bin/qwen-audio-jev
+```
+
+In a CPU check on seconds 8–12 of Kevin MacLeod’s *Vibe Ace*, the two leading probabilities were keyboard 0.4337 and mallet 0.2441. The existing matcher located that excerpt 8.000 seconds into the 20-second reference with 4,785 landmark votes before and after running Jev. This single known-offset example checks the separation of instrument evidence and alignment. A retrieval benchmark still requires independent positive and negative queries. [Recording and attribution, CC BY 3.0](https://librosa.org/data/audio/Kevin_MacLeod_-_Vibe_Ace.txt)
